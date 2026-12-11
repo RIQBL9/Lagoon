@@ -8,6 +8,7 @@ import { pointer } from "../input";
 import { netStatus, newRoom, players, remoteUrl, room } from "../net";
 import { avatarFor } from "../players";
 import { drawAvatar } from "../../shared/avatar";
+import { hasTurn } from "../../shared/ice";
 import { H, W } from "../screen";
 import { Hotspots, isDirection, drawButton, hotspot } from "../ui";
 import { Menu } from "./menu";
@@ -143,6 +144,8 @@ export class Pair implements Scene {
     if (netStatus !== "ready") {
       const note = netStatus === "offline" ? "Can't reach the internet. Remotes need it to find this TV." : "Getting ready for remotes…";
       text(ctx, note, 600, 580, 17, netStatus === "offline" ? C.coral : C.soft, "left", 800);
+    } else if (!hasTurn() && players.size === 0) {
+      text(ctx, "No relay set up: school, work and guest Wi-Fi may not connect.", 600, 580, 15, C.soft, "left", 500);
     }
     if (location.protocol === "http:") {
       // Phones won't share motion data with an http:// page.

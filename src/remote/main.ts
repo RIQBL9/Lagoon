@@ -1,6 +1,6 @@
 import "./remote.css";
 import Peer, { type DataConnection } from "peerjs";
-import { hasTurn, iceServers } from "../shared/ice";
+import { hasTurn, loadIceServers } from "../shared/ice";
 import { tvPeerId, type ButtonId, type ToPhone, type ToTv } from "../shared/protocol";
 import { clamp } from "../shared/math";
 import type { Avatar } from "../shared/avatar";
@@ -59,10 +59,10 @@ const LINK_TIMEOUT = 15000;
 const cantLink = () =>
   hasTurn()
     ? "Couldn't link up with the TV. Check both have internet, then tap Connect again."
-    : "Couldn't link up with the TV on this network. Put your phone on the same Wi-Fi as the TV (not mobile data), then tap Connect again.";
+    : "Couldn't link up with the TV. Some Wi-Fi (school, work, guest) stops devices reaching each other, and this site has no relay set up to get round that. Try home Wi-Fi or a phone hotspot for both, then tap Connect again.";
 
-function makePeer() {
-  const p = new Peer({ debug: 0, config: { iceServers: iceServers() } });
+function makePeer(iceServers: RTCIceServer[]) {
+  const p = new Peer({ debug: 0, config: { iceServers } });
   p.on("error", (err) => {
     if (err.type === "peer-unavailable") {
       clearTimeout(linkTimer);
@@ -75,13 +75,20 @@ function makePeer() {
 }
 
 let linkTimer = 0;
+let attempts = 0;
 
-function connect(room: string) {
-  link?.close();
+async function connect(room: string) {
+  const attempt = ++attempts;
+  const old = link;
+  link = null; // so the old link closing doesn't count as losing the TV
+  old?.close();
   clearTimeout(linkTimer);
   status.textContent = "Reaching the matchmaking server…";
-  if (!peer || peer.destroyed) peer = makePeer();
-  const p = peer;
+  // Fresh relay logins each time, so a retry after a failed link gets a working set.
+  const iceServers = await loadIceServers();
+  if (attempt !== attempts) return; // Connect was tapped again meanwhile
+  peer?.destroy();
+  const p = (peer = makePeer(iceServers));
 
   const dial = () => {
     clearTimeout(linkTimer);
@@ -112,14 +119,10 @@ function connect(room: string) {
     });
   };
 
-  if (p.open) dial();
-  else {
-    p.once("open", dial);
-    if (p.disconnected) p.reconnect();
-    linkTimer = window.setTimeout(() => {
-      if (!p.open) status.textContent = "Can't reach the matchmaking server. Check your phone's internet, then tap Connect again.";
-    }, 10000);
-  }
+  p.once("open", dial);
+  linkTimer = window.setTimeout(() => {
+    if (!p.open) status.textContent = "Can't reach the matchmaking server. Check your phone's internet, then tap Connect again.";
+  }, 10000);
 }
 
 function onMessage(msg: ToPhone) {

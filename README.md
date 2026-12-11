@@ -37,17 +37,52 @@ walking bass, brushed drums. Each menu has its own track.
 
 ## Put it on Vercel
 
-Lagoon is just static pages, so Vercel hosts it as is, with real HTTPS
-and no certificate warnings.
+Lagoon is static pages plus one tiny function (`api/ice.ts`), so Vercel
+hosts it as is, with real HTTPS and no certificate warnings.
 
 1. Push this repo to GitHub.
 2. In Vercel, choose **Add New → Project** and import the repo. It picks up
    the settings from `vercel.json` (Vite, `npm run build`, output `dist`).
-3. Deploy, open the site on a computer or TV, and scan the QR code.
+3. Set up the relay below. Without it, plenty of networks won't connect.
+4. Deploy, open the site on a computer or TV, and scan the QR code.
 
-On ordinary home Wi-Fi, phones and the TV link up directly. On mobile data
-or guest/school Wi-Fi, they need a relay server; see
-[Phones stuck connecting](#phones-stuck-connecting).
+### Set up the relay (do this, it's free)
+
+Phones and the TV try to link up directly first. Lots of Wi-Fi blocks that
+even when both are on the same network: school, work, guest and mesh Wi-Fi,
+and routers that keep devices apart. Then the data has to go through a
+**TURN relay**. Lagoon uses Cloudflare's, which has a free tier.
+
+1. Make a free Cloudflare account, then in the dashboard go to
+   **Realtime → TURN Server** and create a TURN key.
+2. Copy the key's **ID** and its **API token**. The token is only shown
+   once, so copy it before closing the page.
+3. In Vercel, open your project, then **Settings → Environment Variables**,
+   and add:
+
+   | Name | Value |
+   | --- | --- |
+   | `TURN_KEY_ID` | The TURN key ID |
+   | `TURN_KEY_API_TOKEN` | The TURN key API token |
+
+4. Redeploy (**Deployments → ⋯ → Redeploy**).
+
+The token stays on Vercel. `api/ice.ts` uses it to hand each TV and phone a
+relay login that expires after 12 hours, and only to pages on your own
+site. When it's working, the TV's connect screen stops saying "No relay set
+up".
+
+For running locally, put the same two lines in a `.env.local` file:
+
+```
+TURN_KEY_ID=...
+TURN_KEY_API_TOKEN=...
+```
+
+Using a different TURN provider with a fixed username and password? Set
+`VITE_TURN_URLS` (comma-separated), `VITE_TURN_USERNAME` and
+`VITE_TURN_CREDENTIAL` instead. Those end up in the page where anyone can
+read them, so only use a spending-capped account.
 
 ### Phones stuck connecting
 
@@ -57,28 +92,7 @@ The phone shows each step, so you can tell where it stopped:
 | --- | --- |
 | Reaching the matchmaking server… | The phone can't reach the internet. |
 | No TV found with that code | Wrong or old code. The TV makes a new one each time it opens. |
-| Couldn't link up with the TV | The phone found the TV but the network blocked a direct link. |
-
-The fix for the last one is a **TURN relay server**, which passes the data
-along when a direct link is blocked. There's no reliable free public one, but
-several providers have a free plan that gives you a fixed username and
-password (Metered's free TURN plan is one). Once you have one:
-
-1. In Vercel, open your project, then **Settings → Environment Variables**.
-2. Add these three:
-
-   | Name | Value |
-   | --- | --- |
-   | `VITE_TURN_URLS` | The server URLs, comma-separated, e.g. `turn:a.relay.metered.ca:80,turns:a.relay.metered.ca:443` |
-   | `VITE_TURN_USERNAME` | Your TURN username |
-   | `VITE_TURN_CREDENTIAL` | Your TURN password |
-
-3. Redeploy.
-
-These values end up in the page, so anyone could read them. Use a free or
-spending-capped TURN account, not one tied to anything important.
-
-For running locally, put the same three lines in a `.env.local` file.
+| Couldn't link up with the TV | The phone found the TV but the network blocked the link. Set up the relay above. |
 
 ## Run it on your computer
 
@@ -170,11 +184,12 @@ uses a self-signed certificate. Nothing leaves your local network.
 - There's no server of our own. The TV registers its room code with the free
   public [PeerJS](https://peerjs.com) server, phones look it up there, and
   then they talk to each other directly over a WebRTC data channel. If a
-  direct link isn't possible (say, the phone is on mobile data), PeerJS falls
-  back to its own relay.
+  direct link isn't possible (blocked Wi-Fi, mobile data), the data goes
+  through a Cloudflare TURN relay, using logins from `api/ice.ts`.
 
-- The phone works out where it's pointing from its gyroscope, relative to
-  where it was pointing when it connected (or when you last tapped Centre).
+- The phone works out where it's pointing from its gyroscope: left and right
+  from where it pointed after setup, up and down from level (Centre resets
+  both).
   It also spots swings itself, so the TV gets a single `swing` message
   instead of raw sensor noise.
 - The TV is the hub: it hands out player numbers, checks every message, and

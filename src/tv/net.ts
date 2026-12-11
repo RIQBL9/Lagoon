@@ -1,5 +1,5 @@
 import Peer, { type DataConnection } from "peerjs";
-import { iceServers } from "../shared/ice";
+import { loadIceServers } from "../shared/ice";
 import { MAX_PLAYERS, readToTv, tvPeerId, type ToPhone, type ToTv } from "../shared/protocol";
 
 // The TV is the hub. It registers a PeerJS id made from the room code, and
@@ -68,10 +68,15 @@ function accept(conn: DataConnection, on: Handlers) {
   });
 }
 
-export function connectTv(on: Handlers, attempt = 0) {
+let starts = 0;
+
+export async function connectTv(on: Handlers, attempt = 0) {
+  const start = ++starts;
   handlers = on;
   netStatus = "connecting";
-  const peer = new Peer(tvPeerId(room), { debug: 0, config: { iceServers: iceServers() } });
+  const iceServers = await loadIceServers();
+  if (start !== starts) return; // New code was pressed while the relay logins loaded
+  const peer = new Peer(tvPeerId(room), { debug: 0, config: { iceServers } });
   current = peer;
 
   peer.on("open", () => (netStatus = "ready"));

@@ -23,7 +23,8 @@ the app and click through it. The mouse and keyboard stand in for player 1
 ## Layout
 
 ```
-server/lan.ts        dev-only Vite plugin: /api/host returns LAN IPs for the QR code
+api/ice.ts           Vercel function: TURN relay logins from Cloudflare
+server/lan.ts        dev-only Vite plugin: /api/host (LAN IPs for the QR code), /api/ice
 src/shared/          protocol types, avatar data + drawing, maths helpers; used by TV and phone
 src/remote/          phone remote page (remote.html): gyro pointer, swing detection, buttons
   setup.ts           "Make your player" screen; profile kept in the phone's localStorage
@@ -45,15 +46,20 @@ art/island.png       the owner's hand-drawn island; the logo comes from this
 
 ## Hosting
 
-Deployed on **Vercel** as static files (`vercel.json`). There is no backend:
+Deployed on **Vercel** as static files (`vercel.json`) plus one function. No game server:
 phones reach the TV over WebRTC (PeerJS). The TV registers
 `tvPeerId(room)` on the public PeerJS server and phones dial it.
-ICE servers come from `src/shared/ice.ts`: free Google/Cloudflare STUN, plus
-an optional TURN relay from `VITE_TURN_URLS` / `VITE_TURN_USERNAME` /
-`VITE_TURN_CREDENTIAL`. PeerJS's own built-in TURN hosts no longer exist,
-so never rely on its defaults. Don't add
-anything that needs a long-running server or WebSockets of our own; Vercel
-can't run that.
+ICE servers come from `src/shared/ice.ts`: free Google/Cloudflare STUN,
+plus TURN relay logins fetched from `/api/ice`. That's `api/ice.ts`, a small
+Vercel function that swaps the Cloudflare TURN key (`TURN_KEY_ID` /
+`TURN_KEY_API_TOKEN`, never shipped to the browser) for 12-hour logins; the
+dev server serves the same thing from `server/lan.ts`. Phones on the same
+Wi-Fi often can't link directly (mDNS blocked, client isolation, no NAT
+hairpin), so the relay isn't optional for real use. PeerJS's built-in TURN
+hosts and the old free Open Relay no longer exist, so never rely on them.
+Short request/response functions in `api/` are fine; don't add anything
+that needs a long-running server or WebSockets of our own, which Vercel
+can't run.
 
 ## How things fit
 
@@ -67,11 +73,13 @@ can't run that.
   else shows up in the shop.
 - Everything a phone sends goes through `readToTv()` in
   `src/shared/protocol.ts` on the TV; malformed messages are dropped.
-- The phone works out the pointer itself (gyro yaw/pitch relative to where it
-  pointed on connecting, reset with Centre) and detects swings itself. The
-  TV gets `aim`, `btn`, `swing` and `profile` messages.
-- Phones without a compass heading (alpha is null) point by tilting
-  (gamma) instead.
+- The phone works out the pointer itself (yaw from where it pointed after
+  setup, pitch from level, both reset with Centre) and detects swings
+  itself. `aim.roll` is how far the phone is tipped like a wheel, from
+  gravity along the screen (`src/remote/motion.ts`); Lagoon Kart steers
+  with it. The TV gets `aim`, `btn`, `swing` and `profile` messages.
+- Phones without a compass heading (alpha is null) point by tipping
+  instead.
 - Motion data only reaches `https://` pages. `dev:http` is for mouse testing.
 - Each phone sends a `profile` (name + avatar) after its setup screen. The TV
   runs it through `cleanAvatar()` and stores it in `players.ts`. Games get
